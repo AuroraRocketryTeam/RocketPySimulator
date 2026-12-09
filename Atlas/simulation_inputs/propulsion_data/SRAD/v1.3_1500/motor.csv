@@ -1,0 +1,23 @@
+# SRAD v1.2_1500 - curva di spinta in thrust_curve.csv, transitori dati da propulsione
+# motore pieno 11.0949 kg, a secco 6.8980 kg, propellente 4.1969 kg
+# Baricentro e inerzie a secco: pezzi con i volumi del notebook (masse uguali a quelle di propulsione)
+# L'hardware del motore è la motor_dry_mass, è escluso dalla rocket_dry_mass (vedi geometry)
+# L'ugello sporge di 2 cm dalla fine del razzo (gestito da motor_position in geometry v1.9).
+# Posizioni misurate dall'ugello verso la camera di combustione.
+name,value,std,unit,note
+impulse,5143.57,5,N*s,integrale di thrust_curve.csv; senza reshape_thrust_curve in atlas_model.py valore e std non hanno effetto
+burn_time,2.757,0.1,s,fine di thrust_curve.csv; senza reshape_thrust_curve in atlas_model.py valore e std non hanno effetto
+nozzle_radius,0.02345,0.0005,m, 
+throat_radius,0.010,0.0005,m, 
+nozzle_position,0,0.0001,m,
+grain_number,3,0,-, 
+grain_separation,0.003,0.00001,m, 
+grain_density,1854.12,5,kg/m^3, 
+grain_outer_radius,0.0440,0.0001,m, 
+grain_initial_inner_radius,0.0245,0.0001,m, 
+grain_initial_height,0.1798,0.0001,m, 
+grains_center_of_mass_position,0.3810,0.01,m,centro della colonna di grain (motore lungo 1.2379 m)
+motor_dry_mass,6.8980,0.050,kg,case + bulkhead + protezioni termiche + ugello + ring + spacer
+motor_dry_mass_position,0.5296,0.001,m,
+motor_inertia_11,0.9771,0,kg*m^2,perpendicolare all'asse attorno al baricentro a secco
+motor_inertia_33,0.0124,0,kg*m^2,attorno all'asse
