@@ -23,7 +23,7 @@ weather_data = 'c'          # c = custom (mean EuRoC week), e = ensemble, f = fo
 
 # OPTIONS:
 ballistic = False           # True = flight without parachutes
-show_graph = True
+show_graph = False
 print_info = True
 export_mass_and_cg = False  # mass and CG over time as .csv in tools/mass_analysis/
 #--------------------------------------------------------------------------------------------------------

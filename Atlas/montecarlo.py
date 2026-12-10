@@ -17,6 +17,11 @@ import sys
 import time
 from pathlib import Path
 
+# One thread per process for BLAS/OpenMP: the workers already use all the cores, extra threads
+# inside each worker would oversubscribe the CPU. Must run before "import numpy".
+for var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(var, "1")
+
 import matplotlib.pyplot as plt
 import numpy as np
 from imageio.v2 import imread
@@ -41,7 +46,7 @@ multiple_core = True        # True = runs in parallel on all the cores, False = 
 ballistic = False           # True = flight without parachutes
 
 show_dispersion_plot = False
-save_dispersion_plot = False
+save_dispersion_plot = True
 
 sensitivity_analysis = False
 

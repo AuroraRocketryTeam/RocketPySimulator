@@ -26,7 +26,8 @@ GEOMETRY = "v1.9"                                   # simulation_inputs/geometry
 AERODYNAMICS = "v1.9/CD_Atlas_v_1.9_SRAD_sq_optimization_RASA_cd_mach.csv"         # simulation_inputs/aerodynamic_data/rocket_body/<file>
 MOTOR = "SRAD/v1.0"             # simulation_inputs/propulsion_data/<motor>/
 RECOVERY = "v1.0"                                   # simulation_inputs/recovery_data/<version>/
-AIRBRAKES = None                                    # None = no airbrakes, or "v1.0"
+AIRBRAKES = "vPROVA"                                # None = no airbrakes, or "v1.0"
+SOLVER = ("LSODA", 1e-6)                            # (ode_solver, rtol), used only if AIRBRAKES is set
 LAUNCH_SITE = "santa_margarida"                     # simulation_inputs/environment_data/<site>/
 LAUNCH_DATE = (2024, 10, 11, 12)                    # (Year, Month, Day, Hour UTC)
 
@@ -680,6 +681,8 @@ def simulate(s, env, recovery=True, **rocket_options):
     from rocketpy import Flight
 
     rocket = build_rocket(s, env=env, recovery=recovery, **rocket_options)
+    # SOLVER only with the airbrakes; without them RocketPy uses its own defaults (LSODA, rtol=1e-6)
+    solver_options = dict(ode_solver=SOLVER[0], rtol=SOLVER[1]) if AIRBRAKES_DIR else {}
     return Flight(
         rocket=rocket,
         environment=env,
@@ -689,6 +692,7 @@ def simulate(s, env, recovery=True, **rocket_options):
         # With the airbrakes the controller needs every integration step
         time_overshoot=not AIRBRAKES_DIR,
         max_time=1200,
+        **solver_options,
     )
 
 
