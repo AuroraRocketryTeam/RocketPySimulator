@@ -14,6 +14,7 @@ import matplotlib.pyplot as plt
 
 BASE_DIR = Path(__file__).resolve().parent
 
+from rocketpy.simulation.flight_data_exporter import FlightDataExporter
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -102,7 +103,7 @@ if show_graph:
 # save trajectory, .kml can be open in google earth
 OUTPUT_DIR = BASE_DIR / "simulation_output" / "reanalysis_output"
 OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-rocket_flight.export_kml(
+FlightDataExporter(rocket_flight).export_kml(
     file_name=str(OUTPUT_DIR / "trajectory.kml"),
     extrude=True,
     altitude_mode="relative_to_ground",
