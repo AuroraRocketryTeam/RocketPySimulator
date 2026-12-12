@@ -22,14 +22,14 @@ import numpy as np
 import pandas as pd
 
 #-------------------------------------------------------------------------------------------------------- VERSIONS
-GEOMETRY = "v1.9"                                   # simulation_inputs/geometry_data/<version>/
+GEOMETRY = "v2.0"                                   # simulation_inputs/geometry_data/<version>/
 AERODYNAMICS = "v1.9/CD_Atlas_v_1.9_SRAD_sq_optimization_RASA_cd_mach.csv"         # simulation_inputs/aerodynamic_data/rocket_body/<file>
-MOTOR = "SRAD/v1.0"             # simulation_inputs/propulsion_data/<motor>/
+MOTOR = "SRAD/v1.3_1500"             # simulation_inputs/propulsion_data/<motor>/
 RECOVERY = "v1.0"                                   # simulation_inputs/recovery_data/<version>/
-AIRBRAKES = "vPROVA"                                # None = no airbrakes, or "v1.0"
+AIRBRAKES = None                               # None = no airbrakes, or "v1.0"
 SOLVER = ("LSODA", 1e-6)                            # (ode_solver, rtol), used only if AIRBRAKES is set
-LAUNCH_SITE = "santa_margarida"                     # simulation_inputs/environment_data/<site>/
-LAUNCH_DATE = (2024, 10, 11, 12)                    # (Year, Month, Day, Hour UTC)
+LAUNCH_SITE = "rovigo"                     # simulation_inputs/environment_data/<site>/
+LAUNCH_DATE = (2026, 12, 13, 15)                    # (Year, Month, Day, Hour UTC)
 
 # Airbrake controller: 1 = predictive scan of 13 openings, 2 = Simulink model (apogee predictor + PI + servo)
 funz_di_controllo = 1
@@ -141,6 +141,7 @@ class RecoveryLogic:
 #-------------------------------------------------------------------------------------------------------- MODEL
 def forecast_file(site, date):
     """Open-Meteo forecast of FORECAST_MODEL for the day of `date` (UTC), downloaded once and kept in SITE_DIR."""
+    import os
     import urllib.error
     import urllib.request
     from datetime import datetime, timezone
@@ -163,9 +164,16 @@ def forecast_file(site, date):
             reason = json.loads(error.read() or b"{}").get("reason", error.reason)
             raise ValueError(f"Open-Meteo refused the forecast {FORECAST_MODEL} for {LAUNCH_SITE} on {day}: {reason}") from None
         data["downloaded"] = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-        temporary = path.with_suffix(".tmp")         # the parallel workers may download at the same time
+        # The parallel workers may download at the same time: each one writes its own temporary file
+        temporary = path.with_name(f"{path.stem}_{os.getpid()}.tmp")
         temporary.write_text(json.dumps(data))
-        temporary.replace(path)
+        try:
+            temporary.replace(path)
+        except PermissionError:
+            # Windows refuses the rename while another process writes or reads the same forecast: keep that one
+            temporary.unlink()
+            if not path.is_file():
+                raise
     return path
 
 

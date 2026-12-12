@@ -37,8 +37,8 @@ from compare_plot_saver import make_compare_plots #save_compare_plots  # noqa: E
 #-------------------------------------------------------------------------------------------------------- PARAMETERS
 # Name of the output folder (can be a new folder or an existing one to overwrite)
 output_dir_name = 'prova'
-number_of_simulations = 50
-weather_data = 'c'          # c = custom (mean EuRoC week), e = ensemble, f = forecast (Open-Meteo, FORECAST_MODEL in atlas_model.py), i = ISA
+number_of_simulations = 200
+weather_data = 'f'          # c = custom (mean EuRoC week), e = ensemble, f = forecast (Open-Meteo, FORECAST_MODEL in atlas_model.py), i = ISA
 seed = None                 # integer to repeat exactly the same runs
 multiple_core = True        # True = runs in parallel on all the cores, False = on one core only
 
@@ -46,11 +46,11 @@ multiple_core = True        # True = runs in parallel on all the cores, False = 
 ballistic = False           # True = flight without parachutes
 
 show_dispersion_plot = False
-save_dispersion_plot = True
+save_dispersion_plot = False
 
 sensitivity_analysis = False
 
-show_compare_plot = True
+show_compare_plot = False
 save_compare_plot = False
 compare_graphs = {
     "velocities": True,
@@ -479,6 +479,10 @@ def main():
         else:
             # fork (Linux, macOS) copies the main process; Windows has only spawn, which re-imports this file
             start_method = "fork" if "fork" in mp.get_all_start_methods() else "spawn"
+            if weather_data == "f":
+                # Forecast downloaded once here, the workers only read it; a download error stops here, while in
+                # the workers the pool would start new ones forever
+                model.forecast_file(model.nominal(model.read_csv(model.SITE_FILE)), model.LAUNCH_DATE)
             pool = mp.get_context(start_method).Pool(os.cpu_count(), initializer=init_worker, initargs=(weather_data, False))
             runs = pool.imap_unordered(run_one, run_seeds)
 
