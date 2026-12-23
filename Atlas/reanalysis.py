@@ -20,7 +20,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 #-------------------------------------------------------------------------------------------------------- PARAMETERS
-weather_data = 'c'          # c = custom (mean EuRoC week), e = ensemble, f = forecast (Open-Meteo, FORECAST_MODEL in atlas_model.py), i = ISA
+weather_data = 'i'          # c = Santa Margarida: mean EuRoC week - does not work for rovigo
+                            # r = reanalysis (the day and hour of LAUNCH_DATE), e = ensemble,
+                            # f = forecast (Open-Meteo, FORECAST_MODEL in atlas_model.py), i = ISA
 
 # OPTIONS:
 ballistic = False           # True = flight without parachutes

@@ -1,0 +1,25 @@
+# SRAD v2.1_3000 - curva di spinta in thrust_curve.csv, transitori dati da propulsione
+# 5 grain, nessuno spacer
+# motore pieno 13.9267 kg, a secco 6.6262 kg, propellente 7.3004 kg
+# Geometria, masse, baricentro e inerzie: assieme SolidWorks Motor Atlas 2.1, SdR all'uscita dell'ugello
+# Le 24 viti M8 nel CAD non hanno materiale: qui sono in acciaio, volume del CAD x 7850 kg/m^3 (+0.166 kg rispetto al CAD)
+# L'hardware del motore è la motor_dry_mass, è escluso dalla rocket_dry_mass (vedi geometry)
+# L'ugello sporge di 2 cm dalla fine del razzo (gestito da motor_position in geometry).
+# Posizioni misurate dall'ugello verso la camera di combustione.
+name,value,std,unit,note
+impulse,8623.46,5,N*s,integrale di thrust_curve.csv; senza reshape_thrust_curve in atlas_model.py valore e std non hanno effetto
+burn_time,2.284,0.1,s,fine di thrust_curve.csv; senza reshape_thrust_curve in atlas_model.py valore e std non hanno effetto
+nozzle_radius,0.035435,0.0005,m,
+throat_radius,0.0175,0.0005,m,
+nozzle_position,0,0.0001,m,
+grain_number,5,0,-,
+grain_separation,0.006,0.00001,m,
+grain_density,1854.13,5,kg/m^3,
+grain_outer_radius,0.0435,0.0001,m,
+grain_initial_inner_radius,0.0250,0.0001,m,
+grain_initial_height,0.1978,0.0001,m,
+grains_center_of_mass_position,0.6452,0.01,m,centro della colonna di grain (motore lungo 1.2217 m con il perno superiore)
+motor_dry_mass,6.6262,0.050,kg,case + bulkhead + protezioni termiche + ugello + ring + viti + o-ring
+motor_dry_mass_position,0.5902,0.001,m,
+motor_inertia_11,1.1896,0,kg*m^2,perpendicolare all'asse attorno al baricentro a secco
+motor_inertia_33,0.01274,0,kg*m^2,attorno all'asse

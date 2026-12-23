@@ -22,14 +22,14 @@ import numpy as np
 import pandas as pd
 
 #-------------------------------------------------------------------------------------------------------- VERSIONS
-GEOMETRY = "v2.0"                                   # simulation_inputs/geometry_data/<version>/
+GEOMETRY = "v2.2"                                   # simulation_inputs/geometry_data/<version>/
 AERODYNAMICS = "v1.9/CD_Atlas_v_1.9_SRAD_sq_optimization_RASA_cd_mach.csv"         # simulation_inputs/aerodynamic_data/rocket_body/<file>
-MOTOR = "SRAD/v1.3_1500"             # simulation_inputs/propulsion_data/<motor>/
+MOTOR = "SRAD/v2.1_1500"             # simulation_inputs/propulsion_data/<motor>/
 RECOVERY = "v1.0"                                   # simulation_inputs/recovery_data/<version>/
 AIRBRAKES = None                               # None = no airbrakes, or "v1.0"
 SOLVER = ("LSODA", 1e-6)                            # (ode_solver, rtol), used only if AIRBRAKES is set
 LAUNCH_SITE = "rovigo"                     # simulation_inputs/environment_data/<site>/
-LAUNCH_DATE = (2026, 12, 13, 15)                    # (Year, Month, Day, Hour UTC)
+LAUNCH_DATE = (2025, 3, 14, 15)                    # (Year, Month, Day, Hour UTC)
 
 # Airbrake controller: 1 = predictive scan of 13 openings, 2 = Simulink model (apogee predictor + PI + servo)
 funz_di_controllo = 1
@@ -41,6 +41,12 @@ funz_di_controllo = 1
 # The download is saved in the site folder (<site>_forecast_<model>_<day>.json) and used again by every run:
 # delete the file to download a newer forecast.
 FORECAST_MODEL = "icon_eu"
+
+# Climatological weather (weather_data = "c"): ERA5 reanalysis of the launch site,
+# simulation_inputs/environment_data/<site>/<site>_reanalysis_<CLIMATE>.nc, and the UTC hours to use.
+# A site with mean_environment_values.json (Santa Margarida) uses that mean atmosphere instead.
+CLIMATE = "15to27mar1996to2026"
+CLIMATE_HOURS = (14, 17)
 
 # Multiplier of the drag curve, to add uncertainty to the aerodynamic data (mean, std)
 DRAG_FACTOR = (1.0, 0.001)
@@ -219,9 +225,90 @@ def forecast_profile(site, date):
     return {"pressure": sorted(pressure), "temperature": sorted(temperature), "wind_u": u, "wind_v": v}
 
 
+# ERA5 netCDF files of the Copernicus CDS: the built-in ECMWF dictionary of RocketPy can't read the new format
+ERA5_DICTIONARY = {
+    "time": "valid_time",
+    "latitude": "latitude",
+    "longitude": "longitude",
+    "level": "pressure_level",
+    "temperature": "t",
+    "surface_geopotential_height": None,
+    "geopotential_height": None,
+    "geopotential": "z",
+    "u_wind": "u",
+    "v_wind": "v",
+}
+
+
+def file_dates(path):
+    """Dates (UTC) held by an ERA5 netCDF file."""
+    import netCDF4
+
+    with netCDF4.Dataset(path) as data:
+        times = data.variables["valid_time"]
+        return list(netCDF4.num2date(times[:], times.units, getattr(times, "calendar", "standard"),
+                                     only_use_cftime_datetimes=False, only_use_python_datetimes=True))
+
+
+def reanalysis_file(date):
+    """The reanalysis .nc of the launch site that holds `date` (UTC).
+
+    RocketPy silently takes the nearest time in the file, so a date outside every file is an error."""
+    from datetime import datetime
+
+    target = datetime(*date)
+    available = []
+    for path in sorted(SITE_DIR.glob("*_reanalysis_*.nc")):
+        dates = file_dates(path)
+        if target in dates:
+            return path
+        available += dates
+    closest = sorted(sorted(available, key=lambda d: abs(d - target))[:6])
+    raise ValueError(f"No reanalysis file in {SITE_DIR} holds {target:%Y-%m-%d %H:%M} UTC; closest dates: "
+                     + (", ".join(f"{d:%Y-%m-%d %H:%M}" for d in closest) or "none, there is no file"))
+
+
+def climate_dates():
+    """Dates (UTC) of the climatological weather: the ones of the CLIMATE file at the CLIMATE_HOURS. Empty for a
+    site with mean_environment_values.json, which has one mean atmosphere for every hour and not the single days."""
+    if (SITE_DIR / "mean_environment_values.json").is_file():
+        return []
+    path = SITE_DIR / f"{SITE_DIR.name}_reanalysis_{CLIMATE}.nc"
+    if not path.is_file():
+        raise FileNotFoundError(f"No climatological data for {SITE_DIR.name}: {path} not found")
+    dates = [(d.year, d.month, d.day, d.hour) for d in file_dates(path) if d.hour in CLIMATE_HOURS]
+    if not dates:
+        raise ValueError(f"{path.name} has no data at the CLIMATE_HOURS {tuple(CLIMATE_HOURS)}")
+    return dates
+
+
+def typical_climate(hour):
+    """Pressure, temperature and wind (lists of (height above sea level, value)) of a typical day of the
+    climatological data at `hour` (UTC). On every pressure level: mean height and temperature, mean wind speed
+    with the direction of the mean wind vector (a plain mean of u and v would lower the speed, because the
+    directions of the different days cancel out)."""
+    dates = [date for date in climate_dates() if date[3] == hour]
+    if not dates:
+        raise ValueError(f"No climatological data at {hour} UTC: set the hour of LAUNCH_DATE to one of {tuple(CLIMATE_HOURS)}")
+    days = []
+    for date in dates:
+        env = build_environment("r", date)
+        days.append(np.column_stack([env.pressure.source] + [
+            f.source[:, 1] for f in (env.temperature, env.wind_velocity_x, env.wind_velocity_y)]))
+    days = np.array(days)                            # [day, pressure level, (height, pressure, temperature, u, v)]
+    height, pressure, temperature, u, v = days.mean(axis=0).T
+    speed = np.hypot(days[:, :, 3], days[:, :, 4]).mean(axis=0)
+    angle = np.arctan2(u, v)
+    return {"pressure": list(zip(height, pressure)), "temperature": list(zip(height, temperature)),
+            "wind_u": list(zip(height, speed * np.sin(angle))), "wind_v": list(zip(height, speed * np.cos(angle)))}
+
+
 def build_environment(weather_data="c", date=LAUNCH_DATE):
     """Launch site with the chosen weather data:
-    c = custom atmosphere, mean of the EuRoC week (10-15 October, 2005-2024) at the chosen hour
+    c = climatological: typical day at the hour of `date` (typical_climate; the Monte Carlo draws instead a day of
+        climate_dates for every run and loads it with "r"). Santa Margarida: mean of the EuRoC week (10-15 October,
+        2005-2024) at the hour of `date`
+    r = ERA5 reanalysis at `date`, which must be one of the times of a file of the site (reanalysis_file)
     e = ensemble forecast of the EuRoC week (select the member with env.select_ensemble_member)
     f = Open-Meteo forecast of FORECAST_MODEL (forecast_profile); the GFS of RocketPy no longer works, NOAA
         retired the OpenDAP service it used
@@ -237,7 +324,11 @@ def build_environment(weather_data="c", date=LAUNCH_DATE):
         elevation=site["elevation"],
         max_expected_height=5000,
     )
-    if weather_data == "c":
+    if weather_data == "r":
+        env.set_atmospheric_model(type="Reanalysis", file=str(reanalysis_file(date)), dictionary=ERA5_DICTIONARY)
+    elif weather_data == "c" and climate_dates():
+        env.set_atmospheric_model(type="custom_atmosphere", **typical_climate(date[3]))
+    elif weather_data == "c":
         # Profiles generated with RocketPy's EnvironmentAnalysis from the Copernicus NetCDF4 data
         with open(SITE_DIR / "mean_environment_values.json") as f:
             data = json.load(f)
@@ -253,25 +344,12 @@ def build_environment(weather_data="c", date=LAUNCH_DATE):
         env.set_atmospheric_model(
             type="Ensemble",
             file=str(SITE_DIR / "SantaMargarida_Ensemble_09to16oct2010to2024.nc"),
-            # The built-in ECMWF dictionary of RocketPy can't read the new NetCDF4 format
-            dictionary={
-                "ensemble": "number",
-                "time": "valid_time",
-                "latitude": "latitude",
-                "longitude": "longitude",
-                "level": "pressure_level",
-                "temperature": "t",
-                "surface_geopotential_height": None,
-                "geopotential_height": None,
-                "geopotential": "z",
-                "u_wind": "u",
-                "v_wind": "v",
-            },
+            dictionary={"ensemble": "number", **ERA5_DICTIONARY},
         )
     elif weather_data == "f":
         env.set_atmospheric_model(type="custom_atmosphere", **forecast_profile(site, date))
     elif weather_data != "i":
-        raise ValueError(f"Unknown weather data '{weather_data}' (use c, e, f or i)")
+        raise ValueError(f"Unknown weather data '{weather_data}' (use c, r, e, f or i)")
     return env
 
 

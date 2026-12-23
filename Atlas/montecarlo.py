@@ -36,9 +36,11 @@ from compare_plot_saver import make_compare_plots #save_compare_plots  # noqa: E
 
 #-------------------------------------------------------------------------------------------------------- PARAMETERS
 # Name of the output folder (can be a new folder or an existing one to overwrite)
-output_dir_name = 'prova'
-number_of_simulations = 200
-weather_data = 'f'          # c = custom (mean EuRoC week), e = ensemble, f = forecast (Open-Meteo, FORECAST_MODEL in atlas_model.py), i = ISA
+output_dir_name = 'prova2'
+number_of_simulations = 300
+weather_data = 'c'          # c = climatological (a random day and hour of the ERA5 data for every run; Santa Margarida: mean EuRoC week),
+                            # r = reanalysis (the day and hour of LAUNCH_DATE), e = ensemble,
+                            # f = forecast (Open-Meteo, FORECAST_MODEL in atlas_model.py), i = ISA
 seed = None                 # integer to repeat exactly the same runs
 multiple_core = True        # True = runs in parallel on all the cores, False = on one core only
 
@@ -135,15 +137,18 @@ SITE_XLIM, SITE_YLIM = (-2000, 2000), (-1500, 1500)   # window of the graph (m e
 
 SITE_OUTPUT = SITE_LABEL.replace(" ", "_")   # Santa_Margarida / Rovigo (output)                            # santa_margarida / rovigo (input directory)
 
-# Environment of the current process (one per worker)
+# Environment of the current process (one per worker); with the climatological weather one per run
 _ENV = None
+# Climatological weather (weather_data = 'c'): the dates to draw from, empty for a site with a single mean atmosphere
+_CLIMATE = []
 # Keep the Flight objects only when the comparison graphs need them
 _KEEP_FLIGHTS = False
 
 
 def init_worker(weather, keep_flights):
-    global _ENV, _KEEP_FLIGHTS
-    _ENV = model.build_environment(weather)
+    global _ENV, _KEEP_FLIGHTS, _CLIMATE
+    _CLIMATE = model.climate_dates() if weather == "c" else []
+    _ENV = None if _CLIMATE else model.build_environment(weather)
     _KEEP_FLIGHTS = keep_flights
 
 
@@ -170,6 +175,10 @@ def flight_results(flight, env, execution_time):
         "initial_static_margin": flight.rocket.static_margin(0),
         "out_of_rail_static_margin": flight.rocket.static_margin(flight.out_of_rail_time),
         "final_static_margin": flight.rocket.static_margin(flight.rocket.motor.burn_out_time),
+        # static margin = center of pressure at Mach 0; stability margin = center of pressure at the Mach of the flight
+        "out_of_rail_stability_margin": flight.out_of_rail_stability_margin,
+        "burnout_stability_margin": flight.stability_margin(flight.rocket.motor.burn_out_time),
+        "max_stability_margin": flight.max_stability_margin,
         "number_of_events": len(flight.parachute_events),
         "execution_time": execution_time,
     }
@@ -185,12 +194,18 @@ def run_one(run_seed):
     start = time.process_time()
     rng = np.random.default_rng(run_seed)
     setting = model.sample(PARAMETERS, rng)
-    if _ENV.atmospheric_model_type == "Ensemble":
-        setting["ensemble_member"] = int(rng.integers(getattr(_ENV, "num_ensemble_members", 10)))
-        _ENV.select_ensemble_member(setting["ensemble_member"])
+    env = _ENV
+    if _CLIMATE:
+        # A random day and hour of the climatological data (saved with the inputs)
+        date = _CLIMATE[rng.integers(len(_CLIMATE))]
+        setting["climate_date"] = "{:04d}-{:02d}-{:02d} {:02d}:00".format(*date)
+        env = model.build_environment("r", date)
+    if env.atmospheric_model_type == "Ensemble":
+        setting["ensemble_member"] = int(rng.integers(getattr(env, "num_ensemble_members", 10)))
+        env.select_ensemble_member(setting["ensemble_member"])
     try:
-        flight = model.simulate(setting, _ENV, recovery=not ballistic)
-        results = flight_results(flight, _ENV, time.process_time() - start)
+        flight = model.simulate(setting, env, recovery=not ballistic)
+        results = flight_results(flight, env, time.process_time() - start)
         return setting, results, None, flight if _KEEP_FLIGHTS else None
     except Exception as error:
         return setting, None, repr(error), None
@@ -294,6 +309,9 @@ all_plots = {
     "Initial Static Margin":["initial_static_margin","Static Margin", "c"],
     "Out of Rail Static Margin":["out_of_rail_static_margin","Static Margin", "c"],
     "Final Static Margin":["final_static_margin","Static Margin", "c"],
+    "Out of Rail Stability Margin":["out_of_rail_stability_margin","Stability Margin", "c"],
+    "Burnout Stability Margin":["burnout_stability_margin","Stability Margin", "c"],
+    "Maximum Stability Margin":["max_stability_margin","Stability Margin", "c"],
     "Maximum Velocity":["max_velocity","Velocity", "m/s"],
     "Maximum Mach Number":["max_mach","Mach Number", "-"],
     "Maximum Acceleration":["max_acceleration","Acceleration", "m/s^2"],
@@ -483,6 +501,9 @@ def main():
                 # Forecast downloaded once here, the workers only read it; a download error stops here, while in
                 # the workers the pool would start new ones forever
                 model.forecast_file(model.nominal(model.read_csv(model.SITE_FILE)), model.LAUNCH_DATE)
+            elif weather_data in ("c", "r"):
+                # For the same reason a missing file or date stops here
+                init_worker(weather_data, False)
             pool = mp.get_context(start_method).Pool(os.cpu_count(), initializer=init_worker, initargs=(weather_data, False))
             runs = pool.imap_unordered(run_one, run_seeds)
 
